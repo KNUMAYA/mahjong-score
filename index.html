@@ -44,6 +44,8 @@ th,td{padding:8px 6px;border-bottom:1px solid #e3e9ef;text-align:right}th:first-
 th{color:#53687a;font-size:10px;background:#f7f9fb}
 .pos{color:#087443}.neg{color:#b13b34}
 .venuebox{display:flex;justify-content:space-between;align-items:center;background:#f4f7fa;border-radius:9px;padding:9px 10px;margin-top:8px;font-size:12px}
+.namegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}.namefield label{display:block;font-size:10px;color:#667788;margin-bottom:3px}.namefield input{width:100%;min-width:0;border:1px solid #d5dee7;border-radius:7px;padding:8px 4px;text-align:center;font-size:14px;background:#fff}
+.summarytable{overflow-x:auto;margin-top:8px} .summarytable table{min-width:590px;font-size:11px}.summarytable th,.summarytable td{text-align:center;padding:8px 5px}.summarytable td:first-child,.summarytable th:first-child{text-align:left}.summarytable input{width:90px;max-width:100%;border:1px solid #d5dee7;border-radius:6px;padding:6px 3px;text-align:center;font-size:13px;font-weight:700}
 .venuebox strong{font-size:16px}
 footer{text-align:center;color:#758494;font-size:10px;padding:8px 12px;line-height:1.5}
 @media(max-width:390px){main{padding:7px}.panel{padding:9px}.playergrid{gap:3px}.player{padding:5px 2px}.field input{font-size:14px;padding:7px 0}.player h3{font-size:12px}.sumcell strong{font-size:14px}}
@@ -62,8 +64,13 @@ footer{text-align:center;color:#758494;font-size:10px;padding:8px 12px;line-heig
  <div class="note">各半荘で2～4位の3人について、該当する「＋」または「－」欄に点数を入力してください。残る1位の点数は自動計算されます。マイナス点は「－」欄に正の数で入力します。点数入力を始めると場代10点が自動表示されます。</div>
 </section>
 <section class="panel">
- <strong>累計（素点・ウマは別集計）</strong>
- <div class="summary" id="summary"></div>
+ <strong>プレーヤー名</strong>
+ <div class="namegrid" id="nameFields"></div>
+ <div class="note">A～Dの欄に名前を入力すると、半荘ごとの表示と集計表にも反映されます。</div>
+</section>
+<section class="panel">
+ <strong>累計（素点・ウマのプラス／マイナス別集計）</strong>
+ <div class="summarytable" id="summary"></div>
  <div class="venuebox"><span>場代合計</span><strong id="venueTotal">0点</strong></div>
 </section>
 <section id="rounds"></section>
@@ -75,11 +82,12 @@ footer{text-align:center;color:#758494;font-size:10px;padding:8px 12px;line-heig
 </main>
 <script>
 'use strict';
-const PLAYERS=['A','B','C','D'], N=16, VENUE=10, KEY='mahjong-score-ios-v2';
+const PLAYERS=['A','B','C','D'], N=16, VENUE=10, KEY='mahjong-score-ios-v2', NAMEKEY='mahjong-score-player-names-v1';
+let playerNames=['A','B','C','D'];
 const blankRound=()=>PLAYERS.map(()=>({plus:'',minus:''}));
 let rounds=Array.from({length:N},blankRound);
-function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x)&&x.length===N)rounds=x;}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(rounds));}catch(e){alert('端末への保存に失敗しました。空き容量を確認してください。');}}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x)&&x.length===N)rounds=x;}catch(e){}try{const n=JSON.parse(localStorage.getItem(NAMEKEY));if(Array.isArray(n)&&n.length===4)playerNames=n.map((v,i)=>String(v||PLAYERS[i]));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(rounds));localStorage.setItem(NAMEKEY,JSON.stringify(playerNames));}catch(e){alert('端末への保存に失敗しました。空き容量を確認してください。');}}
 function present(p){return p.plus!==''||p.minus!==''}
 function score(p){return (p.plus===''?0:Number(p.plus))-(p.minus===''?0:Number(p.minus))}
 function calc(r){
@@ -93,21 +101,28 @@ function calc(r){
  return {complete:true,entered,autoIndex:missing,scores,uma,ranks};
 }
 function fmt(v){if(v===null||v===undefined)return '—';return (v>0?'+':'')+v}
+function escapeHtml(v){return String(v).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));}
 function totals(){
- const result=PLAYERS.map(()=>({raw:0,uma:0,total:0}));
+ const result=PLAYERS.map(()=>({rawPlus:0,rawMinus:0,umaPlus:0,umaMinus:0,raw:0,uma:0,total:0}));
  let venueTotal=0, played=0;
  rounds.forEach(r=>{
   const c=calc(r);
   if(r.some(present))venueTotal+=VENUE;
   if(!c.complete)return;
   played++;
-  for(let i=0;i<4;i++){result[i].raw+=c.scores[i];result[i].uma+=c.uma[i];result[i].total+=c.scores[i]+c.uma[i];}
+  for(let i=0;i<4;i++){
+   const raw=c.scores[i], uma=c.uma[i];
+   if(raw>0)result[i].rawPlus+=raw; else if(raw<0)result[i].rawMinus+=raw;
+   if(uma>0)result[i].umaPlus+=uma; else if(uma<0)result[i].umaMinus+=uma;
+   result[i].raw+=raw;result[i].uma+=uma;result[i].total+=raw+uma;
+  }
  });
  return {result,venueTotal,played};
 }
 function render(){
  const t=totals(),sum=t.result;
- document.getElementById('summary').innerHTML=sum.map((x,i)=>`<div class="sumcell"><small>${PLAYERS[i]} 素点</small><strong class="${x.raw>0?'pos':x.raw<0?'neg':''}">${fmt(x.raw)}</strong><small style="margin-top:5px">${PLAYERS[i]} ウマ</small><strong class="${x.uma>0?'pos':x.uma<0?'neg':''}">${fmt(x.uma)}</strong></div>`).join('');
+ document.getElementById('nameFields').innerHTML=PLAYERS.map((p,i)=>`<div class="namefield"><label>${p}のプレーヤー名</label><input type="text" maxlength="12" data-name="${i}" value="${escapeHtml(playerNames[i])}" aria-label="${p}のプレーヤー名"></div>`).join('');
+ document.getElementById('summary').innerHTML=`<table><thead><tr><th>プレーヤー</th><th>素点＋</th><th>素点－</th><th>ウマ＋</th><th>ウマ－</th><th>差引合計</th></tr></thead><tbody>${sum.map((x,i)=>`<tr><td>${escapeHtml(playerNames[i])}</td><td class="pos">${fmt(x.rawPlus)}</td><td class="neg">${fmt(x.rawMinus)}</td><td class="pos">${fmt(x.umaPlus)}</td><td class="neg">${fmt(x.umaMinus)}</td><td><b class="${x.total>0?'pos':x.total<0?'neg':''}">${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table>`;
  document.getElementById('venueTotal').textContent=t.venueTotal+'点（'+t.played+'半荘完了）';
  const root=document.getElementById('rounds');root.innerHTML='';
  rounds.forEach((r,ri)=>{
@@ -119,19 +134,20 @@ function render(){
    let plus=r[i].plus, minus=r[i].minus;
    if(isAuto){plus=val>=0?String(val):'';minus=val<0?String(Math.abs(val)):'';}
    const u=c.complete?c.uma[i]:null;
-   players+=`<div class="player"><h3>${p}${isAuto?' ★':''}</h3><div class="pair">
+   players+=`<div class="player"><h3>${escapeHtml(playerNames[i])}${isAuto?' ★':''}</h3><div class="pair">
     <div class="field"><label>＋</label><input inputmode="numeric" type="number" min="0" step="1" data-round="${ri}" data-player="${i}" data-side="plus" value="${plus}" ${isAuto?'disabled class="auto"':''} aria-label="${p}プラス"></div>
     <div class="field"><label>－</label><input inputmode="numeric" type="number" min="0" step="1" data-round="${ri}" data-player="${i}" data-side="minus" value="${minus}" ${isAuto?'disabled class="auto"':''} aria-label="${p}マイナス"></div>
    </div><div class="uma">ウマ<br><strong>${u===null?'—':fmt(u)}</strong></div></div>`;
   });
-  const rankline=c.complete?`順位：${PLAYERS.map((p,i)=>`${p} ${c.ranks[i]}位`).join(' ／ ')}`:'3人分入力すると、残る1人の点数とウマが自動表示されます。';
+  const rankline=c.complete?`順位：${PLAYERS.map((p,i)=>`${escapeHtml(playerNames[i])} ${c.ranks[i]}位`).join(' ／ ')}`:'3人分入力すると、残る1人の点数とウマが自動表示されます。';
   card.innerHTML=`<div class="roundhead"><div class="roundtitle">${ri+1}半荘 <span style="font-size:10px;font-weight:500;color:#718090">${active?'場代 '+VENUE+'点':'未入力'}</span></div><span class="status">${status}</span></div><div class="playergrid">${players}</div><div class="rankline">${rankline}</div><div class="roundfoot"><span>${c.complete?'素点合計：'+fmt(c.scores.reduce((a,b)=>a+b,0))+'（場代－10点）':active?'場代：10点':'入力待ち'}</span><button class="danger" data-clear="${ri}">クリア</button></div>`;
   root.appendChild(card);
  });
- document.getElementById('totalsTable').innerHTML=`<table><thead><tr><th>プレイヤー</th><th>素点合計</th><th>ウマ合計</th><th>総合計</th></tr></thead><tbody>${sum.map((x,i)=>`<tr><td>${PLAYERS[i]}</td><td>${fmt(x.raw)}</td><td>${fmt(x.uma)}</td><td class="${x.total>0?'pos':x.total<0?'neg':''}"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table>`;
+ document.getElementById('totalsTable').innerHTML=`<table><thead><tr><th>プレイヤー</th><th>素点合計</th><th>ウマ合計</th><th>総合計</th></tr></thead><tbody>${sum.map((x,i)=>`<tr><td>${escapeHtml(playerNames[i])}</td><td>${fmt(x.raw)}</td><td>${fmt(x.uma)}</td><td class="${x.total>0?'pos':x.total<0?'neg':''}"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table>`;
 }
 document.addEventListener('change',e=>{
- const t=e.target;if(t.matches('input[data-round]')){
+ const t=e.target;if(t.matches('input[data-name]')){const i=Number(t.dataset.name);playerNames[i]=t.value.trim()||PLAYERS[i];save();render();return;}
+ if(t.matches('input[data-round]')){
   const ri=Number(t.dataset.round),pi=Number(t.dataset.player),side=t.dataset.side;
   let v=t.value;
   if(v!==''&&(!Number.isFinite(Number(v))||Number(v)<0)){alert('0以上の数値を入力してください。');t.value='';v='';}
@@ -145,13 +161,13 @@ document.addEventListener('click',e=>{
 });
 document.getElementById('resetAllBtn').onclick=()=>{if(confirm('16半荘すべての入力を消去します。よろしいですか？')){rounds=Array.from({length:N},blankRound);save();render();}};
 document.getElementById('exportBtn').onclick=()=>{
- const blob=new Blob([JSON.stringify({app:'mahjong-score',version:2,rounds},null,2)],{type:'application/json'});
+ const blob=new Blob([JSON.stringify({app:'mahjong-score',version:3,rounds,playerNames},null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='麻雀点数表データ.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
 document.getElementById('importFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
- try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rounds)||d.rounds.length!==N)throw Error();rounds=d.rounds.map(r=>PLAYERS.map((_,i)=>({plus:String(r[i]?.plus??''),minus:String(r[i]?.minus??'')})));save();render();alert('データを読み込みました。');}
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rounds)||d.rounds.length!==N)throw Error();rounds=d.rounds.map(r=>PLAYERS.map((_,i)=>({plus:String(r[i]?.plus??''),minus:String(r[i]?.minus??'')})));if(Array.isArray(d.playerNames)&&d.playerNames.length===4)playerNames=d.playerNames.map((v,i)=>String(v||PLAYERS[i]));save();render();alert('データを読み込みました。');}
  catch(err){alert('このアプリのデータファイルではありません。');}
  e.target.value='';
 };
