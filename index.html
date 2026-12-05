@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173b5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="麻雀点数表">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>麻雀点数表</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#182433;background:#f2f5f8}
+*{box-sizing:border-box}body{margin:0;padding:0 0 calc(18px + env(safe-area-inset-bottom))}
+header{background:#173b5e;color:#fff;padding:15px 14px 13px;position:sticky;top:0;z-index:5;box-shadow:0 2px 8px #0002}
+h1{font-size:19px;margin:0 0 4px}.sub{font-size:11px;opacity:.88}
+main{max-width:850px;margin:auto;padding:10px}
+.panel{background:#fff;border:1px solid #dce4eb;border-radius:13px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #10203008}
+.toolbar{display:flex;gap:7px;flex-wrap:wrap}
+button{border:0;border-radius:9px;padding:9px 11px;font-size:13px;font-weight:650;background:#e7edf3;color:#173b5e}
+button.primary{background:#173b5e;color:white}button.danger{background:#fff0ef;color:#a32c25}
+.note{font-size:11px;color:#5a6b7a;line-height:1.55;margin-top:8px}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.sumcell{background:#f4f7fa;border-radius:9px;padding:8px 4px;text-align:center;min-width:0}
+.sumcell small{display:block;color:#657687;font-size:10px}.sumcell strong{font-size:16px;display:block;margin-top:3px;font-variant-numeric:tabular-nums}
+.round{padding:10px}
+.roundhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.roundtitle{font-size:15px;font-weight:750}.status{font-size:10px;color:#617386;background:#eef3f7;padding:4px 7px;border-radius:20px}
+.playergrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.player{border:1px solid #dce4eb;border-radius:9px;padding:6px 4px;min-width:0}
+.player h3{font-size:13px;text-align:center;margin:0 0 5px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.field label{display:block;text-align:center;font-size:10px;color:#667788;margin-bottom:2px}
+.field input{width:100%;min-width:0;border:1px solid #d5dee7;border-radius:6px;padding:8px 0;text-align:center;font-size:16px;background:#fff}
+.field input:focus{outline:2px solid #80b6e2;border-color:#478fc6}
+.auto{background:#e8f4ed!important;color:#12603b;font-weight:700}
+.uma{margin-top:6px;padding-top:5px;border-top:1px dashed #dce4eb;font-size:10px;text-align:center;color:#596b7b}
+.uma strong{font-size:13px;color:#173b5e}
+.roundfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#526273}
+.rankline{font-size:11px;color:#334b60;margin-top:6px;line-height:1.5}
+.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
+th,td{padding:8px 6px;border-bottom:1px solid #e3e9ef;text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:#53687a;font-size:10px;background:#f7f9fb}
+.pos{color:#087443}.neg{color:#b13b34}
+.venuebox{display:flex;justify-content:space-between;align-items:center;background:#f4f7fa;border-radius:9px;padding:9px 10px;margin-top:8px;font-size:12px}
+.venuebox strong{font-size:16px}
+footer{text-align:center;color:#758494;font-size:10px;padding:8px 12px;line-height:1.5}
+@media(max-width:390px){main{padding:7px}.panel{padding:9px}.playergrid{gap:3px}.player{padding:5px 2px}.field input{font-size:14px;padding:7px 0}.player h3{font-size:12px}.sumcell strong{font-size:14px}}
+</style>
+</head>
+<body>
+<header><h1>麻雀点数表</h1><div class="sub">全16半荘 ／ 場代10点自動入力 ／ ウマ自動計算</div></header>
+<main>
+<section class="panel">
+ <div class="toolbar">
+  <button class="primary" id="exportBtn">データを書き出す</button>
+  <button id="importBtn">データを読み込む</button>
+  <button class="danger" id="resetAllBtn">全データをリセット</button>
+  <input id="importFile" type="file" accept="application/json,.json" hidden>
+ </div>
+ <div class="note">各半荘で2～4位の3人について、該当する「＋」または「－」欄に点数を入力してください。残る1位の点数は自動計算されます。マイナス点は「－」欄に正の数で入力します。点数入力を始めると場代10点が自動表示されます。</div>
+</section>
+<section class="panel">
+ <strong>累計（素点・ウマは別集計）</strong>
+ <div class="summary" id="summary"></div>
+ <div class="venuebox"><span>場代合計</span><strong id="venueTotal">0点</strong></div>
+</section>
+<section id="rounds"></section>
+<section class="panel">
+ <strong>順位・累計一覧</strong>
+ <div class="tablewrap" id="totalsTable" style="margin-top:7px"></div>
+</section>
+<footer>入力内容はこのiPhoneのブラウザ内に自動保存されます。Safariでホーム画面に追加すると、アプリのように起動できます。<br>端末やブラウザを変更した場合は「データを書き出す／読み込む」で引き継いでください。</footer>
+</main>
+<script>
+'use strict';
+const PLAYERS=['A','B','C','D'], N=16, VENUE=10, KEY='mahjong-score-ios-v2';
+const blankRound=()=>PLAYERS.map(()=>({plus:'',minus:''}));
+let rounds=Array.from({length:N},blankRound);
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x)&&x.length===N)rounds=x;}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(rounds));}catch(e){alert('端末への保存に失敗しました。空き容量を確認してください。');}}
+function present(p){return p.plus!==''||p.minus!==''}
+function score(p){return (p.plus===''?0:Number(p.plus))-(p.minus===''?0:Number(p.minus))}
+function calc(r){
+ const entered=r.map((p,i)=>present(p)?i:-1).filter(i=>i>=0);
+ if(entered.length!==3)return {complete:false,entered,autoIndex:-1,scores:r.map(p=>present(p)?score(p):null),uma:[null,null,null,null],ranks:[]};
+ const missing=[0,1,2,3].find(i=>!present(r[i]));
+ const scores=r.map(p=>present(p)?score(p):null);
+ scores[missing]=-VENUE-entered.reduce((s,i)=>s+score(r[i]),0);
+ const ranks=scores.map(v=>1+scores.filter(x=>x>v).length);
+ const uma=ranks.map(rank=>rank===1?20:rank===2?10:-20);
+ return {complete:true,entered,autoIndex:missing,scores,uma,ranks};
+}
+function fmt(v){if(v===null||v===undefined)return '—';return (v>0?'+':'')+v}
+function totals(){
+ const result=PLAYERS.map(()=>({raw:0,uma:0,total:0}));
+ let venueTotal=0, played=0;
+ rounds.forEach(r=>{
+  const c=calc(r);
+  if(r.some(present))venueTotal+=VENUE;
+  if(!c.complete)return;
+  played++;
+  for(let i=0;i<4;i++){result[i].raw+=c.scores[i];result[i].uma+=c.uma[i];result[i].total+=c.scores[i]+c.uma[i];}
+ });
+ return {result,venueTotal,played};
+}
+function render(){
+ const t=totals(),sum=t.result;
+ document.getElementById('summary').innerHTML=sum.map((x,i)=>`<div class="sumcell"><small>${PLAYERS[i]} 素点</small><strong class="${x.raw>0?'pos':x.raw<0?'neg':''}">${fmt(x.raw)}</strong><small style="margin-top:5px">${PLAYERS[i]} ウマ</small><strong class="${x.uma>0?'pos':x.uma<0?'neg':''}">${fmt(x.uma)}</strong></div>`).join('');
+ document.getElementById('venueTotal').textContent=t.venueTotal+'点（'+t.played+'半荘完了）';
+ const root=document.getElementById('rounds');root.innerHTML='';
+ rounds.forEach((r,ri)=>{
+  const c=calc(r), card=document.createElement('section');card.className='panel round';
+  const active=r.some(present), status=c.complete?'入力完了':`${c.entered.length}/3人入力`;
+  let players='';
+  PLAYERS.forEach((p,i)=>{
+   const isAuto=c.complete&&c.autoIndex===i, val=c.scores[i];
+   let plus=r[i].plus, minus=r[i].minus;
+   if(isAuto){plus=val>=0?String(val):'';minus=val<0?String(Math.abs(val)):'';}
+   const u=c.complete?c.uma[i]:null;
+   players+=`<div class="player"><h3>${p}${isAuto?' ★':''}</h3><div class="pair">
+    <div class="field"><label>＋</label><input inputmode="numeric" type="number" min="0" step="1" data-round="${ri}" data-player="${i}" data-side="plus" value="${plus}" ${isAuto?'disabled class="auto"':''} aria-label="${p}プラス"></div>
+    <div class="field"><label>－</label><input inputmode="numeric" type="number" min="0" step="1" data-round="${ri}" data-player="${i}" data-side="minus" value="${minus}" ${isAuto?'disabled class="auto"':''} aria-label="${p}マイナス"></div>
+   </div><div class="uma">ウマ<br><strong>${u===null?'—':fmt(u)}</strong></div></div>`;
+  });
+  const rankline=c.complete?`順位：${PLAYERS.map((p,i)=>`${p} ${c.ranks[i]}位`).join(' ／ ')}`:'3人分入力すると、残る1人の点数とウマが自動表示されます。';
+  card.innerHTML=`<div class="roundhead"><div class="roundtitle">${ri+1}半荘 <span style="font-size:10px;font-weight:500;color:#718090">${active?'場代 '+VENUE+'点':'未入力'}</span></div><span class="status">${status}</span></div><div class="playergrid">${players}</div><div class="rankline">${rankline}</div><div class="roundfoot"><span>${c.complete?'素点合計：'+fmt(c.scores.reduce((a,b)=>a+b,0))+'（場代－10点）':active?'場代：10点':'入力待ち'}</span><button class="danger" data-clear="${ri}">クリア</button></div>`;
+  root.appendChild(card);
+ });
+ document.getElementById('totalsTable').innerHTML=`<table><thead><tr><th>プレイヤー</th><th>素点合計</th><th>ウマ合計</th><th>総合計</th></tr></thead><tbody>${sum.map((x,i)=>`<tr><td>${PLAYERS[i]}</td><td>${fmt(x.raw)}</td><td>${fmt(x.uma)}</td><td class="${x.total>0?'pos':x.total<0?'neg':''}"><b>${fmt(x.total)}</b></td></tr>`).join('')}</tbody></table>`;
+}
+document.addEventListener('change',e=>{
+ const t=e.target;if(t.matches('input[data-round]')){
+  const ri=Number(t.dataset.round),pi=Number(t.dataset.player),side=t.dataset.side;
+  let v=t.value;
+  if(v!==''&&(!Number.isFinite(Number(v))||Number(v)<0)){alert('0以上の数値を入力してください。');t.value='';v='';}
+  rounds[ri][pi][side]=v;
+  if(v!=='')rounds[ri][pi][side==='plus'?'minus':'plus']='';
+  save();render();
+ }
+});
+document.addEventListener('click',e=>{
+ const cl=e.target.closest('[data-clear]');if(cl){const i=Number(cl.dataset.clear);if(confirm(`${i+1}半荘の入力を消去しますか？`)){rounds[i]=blankRound();save();render();}}
+});
+document.getElementById('resetAllBtn').onclick=()=>{if(confirm('16半荘すべての入力を消去します。よろしいですか？')){rounds=Array.from({length:N},blankRound);save();render();}};
+document.getElementById('exportBtn').onclick=()=>{
+ const blob=new Blob([JSON.stringify({app:'mahjong-score',version:2,rounds},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='麻雀点数表データ.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
+document.getElementById('importFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d.rounds)||d.rounds.length!==N)throw Error();rounds=d.rounds.map(r=>PLAYERS.map((_,i)=>({plus:String(r[i]?.plus??''),minus:String(r[i]?.minus??'')})));save();render();alert('データを読み込みました。');}
+ catch(err){alert('このアプリのデータファイルではありません。');}
+ e.target.value='';
+};
+load();render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+</script>
+</body></html>
